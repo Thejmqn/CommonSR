@@ -20,6 +20,9 @@ function App() {
           <p>
             Check back later for CommonSR. Vite template.
           </p>
+          <p>
+            The following is a test update.
+          </p>
         </div>
         <button
           type="button"
