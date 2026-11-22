@@ -17,6 +17,46 @@
   }
 }
 
+.item-query {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: min(100%, 480px);
+  margin-bottom: 24px;
+
+  input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 8px 12px;
+    font: inherit;
+    color: var(--text-h);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+  }
+
+  .counter {
+    justify-content: center;
+    margin-bottom: 0;
+  }
+
+  button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  pre {
+    margin: 0;
+    padding: 12px;
+    text-align: left;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--code-bg);
+    border-radius: 5px;
+  }
+}
+
 .hero {
   position: relative;
 

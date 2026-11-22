@@ -6,6 +6,33 @@ import './App.css'
 
 function App() {
   const [count, setCount] = useState(0)
+  const [item, setItem] = useState('')
+  const [result, setResult] = useState('')
+  const [error, setError] = useState('')
+  const [isLoading, setIsLoading] = useState(false)
+
+  async function queryItem(event) {
+    event.preventDefault()
+    setIsLoading(true)
+    setResult('')
+    setError('')
+
+    try {
+      const response = await fetch(
+        `https://ejixjpjjecjtjrwew4yjietsxy0jzuaq.lambda-url.us-east-2.on.aws/items/${encodeURIComponent(item)}`,
+      )
+
+      if (!response.ok) {
+        throw new Error(`Request failed: HTTP ${response.status}`)
+      }
+
+      setResult((await response.text()) || 'The request succeeded with an empty response.')
+    } catch (error) {
+      setError(error.message || 'Unable to query the item.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
 
   return (
     <>
@@ -31,6 +58,30 @@ function App() {
         >
           Count is {count}
         </button>
+        <form className="item-query" onSubmit={queryItem}>
+          <label htmlFor="item">Item number</label>
+          <input
+            id="item"
+            name="item"
+            type="number"
+            step="any"
+            required
+            value={item}
+            onChange={(event) => setItem(event.target.value)}
+            disabled={isLoading}
+          />
+          <button
+            type="submit"
+            className="counter"
+            disabled={isLoading || item === ''}
+          >
+            {isLoading ? 'Querying…' : 'Query item'}
+          </button>
+          {error && <p role="alert">{error}</p>}
+          <div role="status" aria-live="polite">
+            {isLoading ? 'Loading item…' : result && <pre>{result}</pre>}
+          </div>
+        </form>
       </section>
 
       <div className="ticks"></div>
