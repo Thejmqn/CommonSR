@@ -1,16 +1,15 @@
-# React + Vite
+# CommonSR
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A React website showing the ten most frequent service request types in San Francisco, Baton Rouge, and Seattle for a selected date.
 
-Currently, two official plugins are available:
+## Development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Run `npm install` once, then `npm run dev` to start the local Vite server. Run `npm test` for data and API behavior checks and `npm run build` for a production build in `dist/`.
 
-## React Compiler
+## Data
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The date picker supports January 1, 2023 through October 31, 2026, inclusive, and initially selects the last supported date. Changing the date queries each city independently at `https://api.servicerequest.org`, with `limit=1000` and `date=YYYYMMDD`.
 
-## Expanding the ESLint configuration
+Rankings count each request's `request.clean` value within the first 1,000 returned records. They sort by descending count, then alphabetically for ties, and show up to ten types. Records without a nonempty string category are excluded from rankings and reported separately. An empty response displays an empty state; network, HTTP, timeout, and invalid response failures display a city-specific error. Changing dates cancels obsolete requests.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+The API must allow browser requests from the website's origin using CORS. Rankings describe the returned sample, which may contain fewer than 1,000 records, rather than full-day totals.
