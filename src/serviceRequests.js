@@ -58,7 +58,16 @@ export async function loadCityRanking(city, date, { signal } = {}) {
     })
 
     if (!response.ok) {
-      throw new Error(`The service returned HTTP ${response.status}. Please try again.`)
+      let errorPayload
+      try {
+        errorPayload = await response.json()
+      } catch (error) {
+        if (requestSignal.aborted) throw error
+      }
+      const message = typeof errorPayload?.error === 'string' && errorPayload.error.trim()
+        ? errorPayload.error
+        : `The service returned HTTP ${response.status}. Please try again.`
+      throw new Error(message)
     }
 
     let payload

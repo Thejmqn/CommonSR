@@ -103,14 +103,46 @@ test('a successful API response is parsed using the specified data envelope', as
 
 test('one city failing does not prevent another city returning a ranking', async (context) => {
   context.mock.method(globalThis, 'fetch', async (url) => url.includes('san-francisco')
-    ? new Response('Unavailable', { status: 500 })
+    ? new Response(JSON.stringify({ city: 1, error: 'Unable to retrieve SF 311 requests' }), { status: 502 })
     : new Response(JSON.stringify({ data: [record('Streetlight Repair')] })),
   )
   const results = await Promise.allSettled(CITIES.map((city) => loadCityRanking(city, MAX_DATE)))
   assert.equal(results[0].status, 'rejected')
-  assert.match(results[0].reason.message, /HTTP 500/)
+  assert.equal(results[0].reason.message, 'Unable to retrieve SF 311 requests')
   assert.equal(results[1].status, 'fulfilled')
   assert.equal(results[2].status, 'fulfilled')
+})
+
+test('server error descriptions are passed through for each city', async (context) => {
+  const fetchMock = context.mock.method(globalThis, 'fetch')
+  const failures = [
+    { city: 1, status: 502, error: 'Unable to retrieve SF 311 requests' },
+    { city: 3, status: 500, error: 'Baton Rouge data is temporarily unavailable' },
+    { city: 2, status: 503, error: 'Unable to retrieve Seattle requests' },
+  ]
+  for (const [index, failure] of failures.entries()) {
+    fetchMock.mock.mockImplementation(async () => new Response(JSON.stringify({
+      city: failure.city, error: failure.error,
+    }), { status: failure.status }))
+    await assert.rejects(loadCityRanking(CITIES[index], MAX_DATE), { message: failure.error })
+  }
+})
+
+test('server errors without usable JSON error text retain the HTTP fallback', async (context) => {
+  const fetchMock = context.mock.method(globalThis, 'fetch')
+  const bodies = [
+    '', '<html>Bad gateway</html>', 'null', '{}',
+    JSON.stringify({ city: 1, error: null }),
+    JSON.stringify({ city: 1, error: '' }),
+    JSON.stringify({ city: 1, error: '  ' }),
+    JSON.stringify({ city: 1, error: 502 }),
+  ]
+  for (const body of bodies) {
+    fetchMock.mock.mockImplementation(async () => new Response(body, { status: 502 }))
+    await assert.rejects(loadCityRanking(CITIES[0], MAX_DATE), {
+      message: 'The service returned HTTP 502. Please try again.',
+    })
+  }
 })
 
 test('HTTP failures, invalid JSON, and network failures have readable errors', async (context) => {
