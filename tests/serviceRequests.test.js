@@ -8,15 +8,17 @@ import {
   isValidDate,
   loadCityRanking,
   rankRequests,
+  summarizeAgencies,
+  RESOLUTION_CATEGORIES,
 } from '../src/serviceRequests.js'
 
 const record = (clean) => ({ request: { raw: 'Original city label', clean } })
 
 test('date validation includes both boundaries and real leap days', () => {
-  for (const date of [MIN_DATE, MAX_DATE, '2024-02-29', '2026-10-26']) {
+  for (const date of [MIN_DATE, MAX_DATE, '2024-02-29', '2026-09-26']) {
     assert.equal(isValidDate(date), true, date)
   }
-  for (const date of ['', null, '2022-12-31', '2026-11-01', '2023-02-29', '2026-04-31', '2026-1-01']) {
+  for (const date of ['', null, '2022-12-31', '2026-09-31', '2026-10-01', '2023-02-29', '2026-04-31', '2026-1-01']) {
     assert.equal(isValidDate(date), false, String(date))
   }
 })
@@ -24,11 +26,11 @@ test('date validation includes both boundaries and real leap days', () => {
 test('each city URL requests 1,000 records with a compact date', () => {
   const paths = ['/san-francisco', '/baton-rouge', '/seattle/']
   CITIES.forEach((city, index) => {
-    const url = new URL(cityRequestUrl(city, '2026-10-26'))
+    const url = new URL(cityRequestUrl(city, '2026-09-26'))
     assert.equal(url.origin, 'https://api.servicerequest.org')
     assert.equal(url.pathname, paths[index])
     assert.equal(url.searchParams.get('limit'), '1000')
-    assert.equal(url.searchParams.get('date'), '20261026')
+    assert.equal(url.searchParams.get('date'), '20260926')
   })
   assert.throws(() => cityRequestUrl(CITIES[0], '2026-11-01'), /supported range/)
 })
@@ -98,7 +100,62 @@ test('a successful API response is parsed using the specified data envelope', as
   })
   assert.deepEqual(await loadCityRanking(CITIES[1], MIN_DATE), {
     total: 1, uncategorized: 0, ranking: [{ type: 'Missed Recycling Collection', count: 1 }],
+    agencies: [{ type: 'Uncategorized', count: 1, percentage: 100 }],
+    resolution: {
+      categories: RESOLUTION_CATEGORIES.map((type) => ({ type, count: 0, percentage: 0 })),
+      classified: 0,
+      unavailable: 1,
+    },
   })
+})
+
+test('agency shares use agency.clean and the returned sample as their denominator', () => {
+  const data = [
+    { ...record('Pothole Repair'), agency: { raw: 'Public Works', clean: 'Transportation' } },
+    { ...record('Litter Cleanup'), agency: { raw: 'Street Cleaning', clean: ' Sanitation ' } },
+    { ...record('Graffiti Removal'), agency: { raw: 'Street Cleaning', clean: 'Sanitation' } },
+    { ...record('Streetlight Repair'), agency: { raw: 'Unmapped department', clean: null } },
+  ]
+  const agencies = summarizeAgencies({ data })
+  assert.deepEqual(agencies, [
+    { type: 'Sanitation', count: 2, percentage: 50 },
+    { type: 'Transportation', count: 1, percentage: 25 },
+    { type: 'Uncategorized', count: 1, percentage: 25 },
+  ])
+  assert.equal(agencies.reduce((sum, agency) => sum + agency.percentage, 0), 100)
+})
+
+test('agency breakdown includes all types and excludes requests after the first 1,000', () => {
+  const data = Array.from({ length: 1000 }, (_, index) => ({
+    agency: { clean: `Agency ${index % 20}` },
+  }))
+  data.push(...Array.from({ length: 100 }, () => ({ agency: { clean: 'Outside sample' } })))
+  const agencies = summarizeAgencies({ data })
+  assert.equal(agencies.length, 20)
+  assert.ok(agencies.every(({ count, percentage }) => count === 50 && percentage === 5))
+  assert.equal(agencies.reduce((sum, agency) => sum + agency.count, 0), 1000)
+  assert.ok(!agencies.some(({ type }) => type === 'Outside sample'))
+})
+
+test('missing or invalid agency types count toward an Uncategorized slice', () => {
+  assert.deepEqual(summarizeAgencies({ data: [
+    null, {}, { agency: null }, { agency: { clean: '' } },
+    { agency: { clean: '  ' } }, { agency: { clean: 123 } },
+  ] }), [{ type: 'Uncategorized', count: 6, percentage: 100 }])
+  assert.deepEqual(summarizeAgencies({ data: [] }), [])
+  assert.throws(() => summarizeAgencies({ data: null }), /unexpected response format/)
+})
+
+test('one city query provides rankings and both pie breakdowns without another fetch', async (context) => {
+  const fetchMock = context.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
+    data: [{ status: 'open', request: { clean: 'Streetlight Repair' }, agency: { clean: 'Utilities' } }],
+  })))
+  const result = await loadCityRanking(CITIES[2], MAX_DATE)
+  assert.equal(fetchMock.mock.callCount(), 1)
+  assert.deepEqual(result.ranking, [{ type: 'Streetlight Repair', count: 1 }])
+  assert.deepEqual(result.agencies, [{ type: 'Utilities', count: 1, percentage: 100 }])
+  assert.equal(result.resolution.classified, 1)
+  assert.deepEqual(result.resolution.categories[8], { type: 'Ticket is still open', count: 1, percentage: 100 })
 })
 
 test('one city failing does not prevent another city returning a ranking', async (context) => {

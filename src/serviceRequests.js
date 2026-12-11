@@ -1,6 +1,19 @@
 export const MIN_DATE = '2023-01-01'
-export const MAX_DATE = '2026-10-31'
+export const MAX_DATE = '2026-09-30'
 export const REQUEST_LIMIT = 1000
+
+export const RESOLUTION_CATEGORIES = [
+  'Under 1 day to resolve',
+  '1-3 days to resolve',
+  '3-7 days to resolve',
+  '1-2 weeks to resolve',
+  '2-4 weeks to resolve',
+  '1-3 months to resolve',
+  'Over 3 months to resolve',
+  'Still in progress',
+  'Ticket is still open',
+  'Ticket was rejected',
+]
 
 export const CITIES = [
   { name: 'San Francisco', state: 'California', slug: 'san-francisco', path: '/san-francisco' },
@@ -48,6 +61,75 @@ export function rankRequests(payload) {
   return { ranking, total: requests.length, uncategorized }
 }
 
+export function summarizeAgencies(payload) {
+  if (!Array.isArray(payload?.data)) {
+    throw new Error('The API returned an unexpected response format. Please try again.')
+  }
+
+  const requests = payload.data.slice(0, REQUEST_LIMIT)
+  const counts = new Map()
+  for (const request of requests) {
+    const clean = request?.agency?.clean
+    const type = typeof clean === 'string' && clean.trim() ? clean.trim() : 'Uncategorized'
+    counts.set(type, (counts.get(type) || 0) + 1)
+  }
+
+  return Array.from(counts, ([type, count]) => ({
+    type, count, percentage: count / requests.length * 100,
+  })).sort((a, b) => b.count - a.count || a.type.localeCompare(b.type, 'en'))
+}
+
+function requestTimestamp(timestamp) {
+  // Prefer UTC; local timestamps must include an offset to avoid browser timezone assumptions.
+  for (const value of [timestamp?.utc, timestamp?.local]) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.test(value)) continue
+    const parsed = Date.parse(value)
+    const calendarDate = new Date(`${value.slice(0, 10)}T00:00:00Z`)
+    if (Number.isFinite(parsed) && !Number.isNaN(calendarDate.getTime())
+      && calendarDate.toISOString().slice(0, 10) === value.slice(0, 10)) return parsed
+  }
+  return NaN
+}
+
+export function summarizeResolutionTimes(payload) {
+  if (!Array.isArray(payload?.data)) {
+    throw new Error('The API returned an unexpected response format. Please try again.')
+  }
+
+  const requests = payload.data.slice(0, REQUEST_LIMIT)
+  const counts = Array(RESOLUTION_CATEGORIES.length).fill(0)
+  let unavailable = 0
+
+  for (const request of requests) {
+    const status = typeof request?.status === 'string' ? request.status.trim().toLowerCase() : ''
+    if (status === 'in_progress') counts[7] += 1
+    else if (status === 'open') counts[8] += 1
+    else if (status === 'rejected') counts[9] += 1
+    else if (status === 'resolved') {
+      const opened = requestTimestamp(request.opened)
+      const closed = requestTimestamp(request.closed)
+      const days = (closed - opened) / 86400000
+      if (!Number.isFinite(days) || days < 0) {
+        unavailable += 1
+        continue
+      }
+      // Intervals are [0,1), [1,3), [3,7), [7,14), [14,28), [28,90], and (90,infinity).
+      const category = days < 1 ? 0 : days < 3 ? 1 : days < 7 ? 2
+        : days < 14 ? 3 : days < 28 ? 4 : days <= 90 ? 5 : 6
+      counts[category] += 1
+    } else unavailable += 1
+  }
+
+  const classified = requests.length - unavailable
+  return {
+    categories: RESOLUTION_CATEGORIES.map((type, index) => ({
+      type, count: counts[index], percentage: classified > 0 ? counts[index] / classified * 100 : 0,
+    })),
+    classified,
+    unavailable,
+  }
+}
+
 export async function loadCityRanking(city, date, { signal } = {}) {
   const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(60000)].filter(Boolean))
 
@@ -77,7 +159,11 @@ export async function loadCityRanking(city, date, { signal } = {}) {
       if (requestSignal.aborted) throw error
       throw new Error('The API returned unreadable data. Please try again.')
     }
-    return rankRequests(payload)
+    return {
+      ...rankRequests(payload),
+      agencies: summarizeAgencies(payload),
+      resolution: summarizeResolutionTimes(payload),
+    }
   } catch (error) {
     if (signal?.aborted) throw error
     if (requestSignal.aborted) {

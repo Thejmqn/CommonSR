@@ -1,12 +1,25 @@
 import { useEffect, useState } from 'react'
+import AgencyPieChart from './AgencyPieChart.jsx'
+import ResolutionPieChart from './ResolutionPieChart.jsx'
 import {
   CITIES,
   MAX_DATE,
   MIN_DATE,
+  RESOLUTION_CATEGORIES,
   isValidDate,
   loadCityRanking,
 } from './serviceRequests.js'
 import './App.css'
+
+const AGENCY_PALETTE = [
+  '#235bb0', '#16816a', '#b02771', '#b96612', '#7a51b3', '#c23b40',
+  '#087e9e', '#748020', '#584bb1', '#a84115', '#9a397c', '#486466',
+]
+const RESOLUTION_PALETTE = [
+  '#16816a', '#087e9e', '#235bb0', '#584bb1', '#7a51b3',
+  '#b96612', '#a84115', '#b02771', '#748020', '#c23b40',
+]
+const RESOLUTION_COLORS = new Map(RESOLUTION_CATEGORIES.map((type, index) => [type, RESOLUTION_PALETTE[index]]))
 
 function CityResults({ city, result }) {
   return (
@@ -105,6 +118,27 @@ function App() {
       })
     : null
 
+  const cityResults = CITIES.map((city) => {
+    const result = results[city.slug]
+    return {
+      city,
+      result: !validDate
+        ? null
+        : result?.date === date && result?.attempt === attempt
+          ? result
+          : { status: 'loading' },
+    }
+  })
+  const agencyTypes = Array.from(new Set(cityResults.flatMap(({ result }) =>
+    result?.status === 'success' ? result.agencies.map(({ type }) => type) : [],
+  ))).sort((a, b) => a.localeCompare(b, 'en'))
+  const agencyColors = new Map(agencyTypes.map((type, index) => [
+    type,
+    type === 'Uncategorized'
+      ? '#7b879a'
+      : AGENCY_PALETTE[index] ?? `hsl(${index * 137.5 % 360}, 65%, 43%)`,
+  ]))
+
   return (
     <div className="app-shell">
       <header className="site-header">
@@ -137,12 +171,12 @@ function App() {
               aria-invalid={!validDate}
             />
           </div>
-          <p id="date-help">Choose any date from January 1, 2023 to October 31, 2026. Results update automatically.</p>
+          <p id="date-help">Choose any date from January 1, 2023 to September 30, 2026. Results update automatically.</p>
           <button type="button" onClick={() => setAttempt((value) => value + 1)} disabled={!validDate}>
             Refresh results
           </button>
         </section>
-        {!validDate && <p role="alert" className="date-error">Enter a date between January 1, 2023 and October 31, 2026.</p>}
+        {!validDate && <p role="alert" className="date-error">Enter a date between January 1, 2023 and September 30, 2026.</p>}
 
         <section className="results-section" aria-labelledby="results-title">
           <div className="results-heading">
@@ -154,15 +188,44 @@ function App() {
             Counts describe this sample and may not represent the full day.
           </p>
           <div className="city-grid">
-            {CITIES.map((city) => {
-              const result = results[city.slug]
-              const currentResult = !validDate
-                ? null
-                : result?.date === date && result?.attempt === attempt
-                  ? result
-                  : { status: 'loading' }
-              return <CityResults key={city.slug} city={city} result={currentResult} />
-            })}
+            {cityResults.map(({ city, result }) => (
+              <CityResults key={city.slug} city={city} result={result} />
+            ))}
+          </div>
+        </section>
+
+        <section className="agency-section" aria-labelledby="agency-title">
+          <div className="results-heading">
+            <h2 id="agency-title">Requests by agency</h2>
+            <p>{displayDate ? <time dateTime={date}>{displayDate}</time> : 'Choose a date above'}</p>
+          </div>
+          <p className="method-note">
+            Each slice shows an agency type’s share of the same sample of up to 1,000 requests.
+            Requests without an agency type appear as Uncategorized. Hover over a slice or read the breakdown below each chart.
+          </p>
+          <div className="city-grid">
+            {cityResults.map(({ city, result }) => (
+              <AgencyPieChart key={city.slug} city={city} result={result} date={date} agencyColors={agencyColors} />
+            ))}
+          </div>
+        </section>
+        <section className="resolution-section" aria-labelledby="resolution-title">
+          <div className="results-heading">
+            <h2 id="resolution-title">Time to resolve</h2>
+            <p>{displayDate ? <time dateTime={date}>{displayDate}</time> : 'Choose a date above'}</p>
+          </div>
+          <p className="method-note">
+            Resolution times run from opening to closure for the same requests returned for the selected day.
+            Open, in-progress, and rejected tickets use their reported status. Percentages use only requests that can be classified.
+          </p>
+          <p className="method-note">
+            Days are 24 hours and weeks are 7 days; the 1–3 month band covers 28–90 days.
+            Statuses reflect the API response, rather than a snapshot at the end of the selected day.
+          </p>
+          <div className="city-grid">
+            {cityResults.map(({ city, result }) => (
+              <ResolutionPieChart key={city.slug} city={city} result={result} date={date} resolutionColors={RESOLUTION_COLORS} />
+            ))}
           </div>
         </section>
       </main>

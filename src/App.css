@@ -102,6 +102,21 @@ h3 { margin: 0; font-size: 1.375rem; letter-spacing: -0.025em; }
 .ranking-row strong { font-variant-numeric: tabular-nums; font-size: 0.875rem; }
 .data-note, .empty-message { margin-top: 20px; }
 .error-message p + p { margin-top: 8px; font-size: 0.875rem; }
+.agency-section, .resolution-section { padding: 0 0 56px; }
+.request-pie-container {
+  position: relative;
+  height: 240px;
+  width: 100%;
+  margin: 20px auto;
+}
+.request-breakdown { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.request-breakdown th, .request-breakdown td { padding: 10px 0; border-bottom: 1px solid var(--border); text-align: right; font-variant-numeric: tabular-nums; }
+.request-breakdown th:first-child { text-align: left; padding-right: 12px; overflow-wrap: anywhere; }
+.request-breakdown td { padding-left: 10px; white-space: nowrap; }
+.request-breakdown thead th { font-weight: 600; }
+.request-breakdown tbody th { color: var(--heading); font-weight: 500; }
+.request-breakdown tbody tr:last-child > * { border-bottom: 0; }
+.request-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
 .site-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; border-top: 1px solid var(--border); padding: 24px 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 
